@@ -23,19 +23,3 @@ public class Main {
     }
 
 }
-
-// personal-finance-tracker-java/
-// ├── .gitignore
-// ├── README.md
-// └── src/
-// └── com/financetracker/
-// ├── Main.java
-// ├── model/
-// │ ├── TransactionType.java
-// │ └── Transaction.java
-// ├── exception/
-// │ └── InvalidTransactionException.java
-// ├── storage/
-// │ └── CsvStorage.java
-// └── service/
-// └── FinanceService.java
