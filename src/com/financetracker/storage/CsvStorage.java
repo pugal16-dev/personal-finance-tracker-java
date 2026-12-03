@@ -1,6 +1,7 @@
 package com.financetracker.storage;
 
-import java.util.LinkedHashMap;
+import java.util.Map;
+
 import com.financetracker.model.TransactionType;
 import com.financetracker.exception.InvalidTransactionException;
 import com.financetracker.model.Transaction;
@@ -17,7 +18,7 @@ import java.math.BigDecimal;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 
-public class CsvStorage {
+public class CsvStorage implements TransactionRepository {
     private final File file;
     int nextId = 1;
 
@@ -25,7 +26,8 @@ public class CsvStorage {
         this.file = new File(filePath);
     }
 
-    public int loadAll(LinkedHashMap<Integer, Transaction> transactions) {
+    @Override
+    public int loadAll(Map<Integer, Transaction> transactions) {
 
         int skipedCount = 0;
         if (!file.exists()) {
@@ -80,7 +82,8 @@ public class CsvStorage {
         return nextId;
     }
 
-    public void saveAll(LinkedHashMap<Integer, Transaction> transactions) {
+    @Override
+    public void saveAll(Map<Integer, Transaction> transactions) {
         try (BufferedWriter writer = new BufferedWriter(new FileWriter(file, false))) {
             for (Transaction tx : transactions.values()) {
                 writer.write(tx.toCsv());

@@ -11,14 +11,16 @@ import java.util.Map;
 import com.financetracker.exception.InvalidTransactionException;
 import com.financetracker.model.Transaction;
 import com.financetracker.model.TransactionType;
-import com.financetracker.storage.CsvStorage;
+import  com.financetracker.storage.TransactionRepository;
 
-public class FinanceService {
+
+
+public class FinanceService{
     private final LinkedHashMap<Integer, Transaction> transactions = new LinkedHashMap<>();
-    private final CsvStorage storage;
+    private final TransactionRepository storage;
     private int nextId;
 
-    public FinanceService(CsvStorage storage) {
+    public FinanceService(TransactionRepository storage) {
 
         if (storage == null) {
             throw new IllegalArgumentException("Storage cannot be null.");

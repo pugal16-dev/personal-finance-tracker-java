@@ -1,6 +1,7 @@
 package com.financetracker;
 
 import com.financetracker.service.FinanceService;
+import com.financetracker.storage.TransactionRepository;
 import com.financetracker.storage.CsvStorage;
 import com.financetracker.ui.ConsoleUI;
 
@@ -10,7 +11,7 @@ public class Main {
     public static void main(String[] args) {
 
         try (Scanner input = new Scanner(System.in)) {
-            CsvStorage storage = new CsvStorage("transactions.csv");
+            TransactionRepository storage = new CsvStorage("transactions.csv");
 
             FinanceService financeService = new FinanceService(storage);
 

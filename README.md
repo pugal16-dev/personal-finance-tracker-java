@@ -12,11 +12,11 @@ A command-line application for tracking personal income and expenses with automa
 
 ## Architecture
 
-The application follows a strict layered design where dependencies flow in one direction and each layer owns a single responsibility:
+The application follows a strict layered design with Dependency Inversion—high-level business logic depends on a storage abstraction rather than a concrete file implementation:
 
 ```text
-Startup Wiring:  Main ──► CsvStorage ──► FinanceService ──► ConsoleUI
-Runtime Flow:    User ──► ConsoleUI  ──► FinanceService ──► CsvStorage
+Startup Wiring:  Main ──► CsvStorage (as TransactionRepository) ──► FinanceService ──► ConsoleUI
+Runtime Flow:    User ──► ConsoleUI ──► FinanceService ──► TransactionRepository ◄── CsvStorage
                                               │
                                      model & exception
 ```
@@ -33,7 +33,8 @@ src/
     │   ├── Transaction.java
     │   └── TransactionType.java
     ├── storage/
-    │   └── CsvStorage.java
+    │   ├── CsvStorage.java
+    │   └── TransactionRepository.java
     ├── service/
     │   └── FinanceService.java
     └── ui/
@@ -44,17 +45,18 @@ src/
 
 | File | Responsibility |
 | :--- | :--- |
-| `Main.java` | Thin composition root. Opens `Scanner` inside `try-with-resources`, wires `CsvStorage`, `FinanceService`, and `ConsoleUI` via constructor injection, and starts the app loop. |
+| `Main.java` | Thin composition root. Opens `Scanner` inside `try-with-resources`, wires `CsvStorage` behind the `TransactionRepository` interface into `FinanceService`, injects `FinanceService` and `Scanner` into `ConsoleUI`, and starts the app loop. |
 | `ConsoleUI.java` | Interactive CLI layer. Renders the menu, validates and retries terminal inputs, formats outputs, and routes actions to `FinanceService`. Has zero access to file I/O or internal collections. |
-| `FinanceService.java` | Business logic and in-memory ledger (`LinkedHashMap`). Handles CRUD operations, exact `BigDecimal` totals, category rollups, and monthly filtering, calling `CsvStorage` only on load and state mutations. |
-| `CsvStorage.java` | File persistence layer. Reads from and writes to `transactions.csv`, reconstructs `Transaction` objects, tracks the next available ID on load, and isolates storage concerns from business rules. |
+| `FinanceService.java` | Business logic and in-memory ledger (`LinkedHashMap`). Handles CRUD operations, exact `BigDecimal` totals, category rollups, and monthly filtering, calling `TransactionRepository` only on load and state mutations with zero knowledge of CSV files. |
+| `TransactionRepository.java` | Storage interface defining the persistence contract (`loadAll` and `saveAll`), decoupling business logic from how data is stored. |
+| `CsvStorage.java` | Concrete `TransactionRepository` implementation for file persistence. Reads from and writes to `transactions.csv`, reconstructs `Transaction` objects, tracks the next available ID on load, and isolates file I/O from business rules. |
 | `Transaction.java` | Core domain entity encapsulating validated transaction fields (`id`, `LocalDate`, `TransactionType`, `category`, `BigDecimal` amount, `description`), CSV serialization, and custom `toString()` formatting. |
 | `TransactionType.java` | Enum defining valid transaction types (`INCOME`, `EXPENSE`) for type-safe comparisons. |
 | `InvalidTransactionException.java` | Custom checked exception signaling domain validation errors (negative amounts, commas in text fields, blank categories) and missing-ID lookups. |
 
 ## Key Engineering Decisions
 
-- **Constructor Dependency Injection:** `Main` injects `CsvStorage` into `FinanceService` and injects `Scanner` + `FinanceService` into `ConsoleUI`, making layers loosely coupled and easy to swap or test.
+- **Dependency Inversion & Constructor Injection:** `FinanceService` depends on the `TransactionRepository` interface rather than `CsvStorage` directly. `Main` injects the concrete `CsvStorage` implementation at startup, allowing storage backends to be swapped without modifying business logic.
 - **Exact Monetary Arithmetic:** Uses `BigDecimal` (constructed from `String` inputs, scaled to 2 decimal places with `RoundingMode.HALF_UP`) instead of `double` to prevent binary floating-point drift.
 - **Encapsulation & Defensive Copying:** Keeps the in-memory `LinkedHashMap` private inside `FinanceService` and exposes records as fresh `List<Transaction>` copies, preserving insertion order while preventing external code from desyncing memory and disk.
 - **CSV Data Integrity:** Rejects commas inside category and description fields at the validation layer, preserves blank optional descriptions during parsing, and only writes to disk after validation succeeds.
@@ -109,6 +111,6 @@ Net balance: Rs. 24499.50
 
 ## Future Enhancements
 
-- Add JUnit 5 unit tests covering `Transaction` validation, `FinanceService` edge cases, and CSV parsing.
-- Introduce a `TransactionRepository` interface so `CsvStorage` can be swapped for a JDBC/PostgreSQL implementation without modifying `FinanceService`.
-- Support date-range filtering, sorting by amount/date, and monthly budget alerts.
+- Add JUnit 5 unit tests using an in-memory `TransactionRepository` stub to test `Transaction` validation and `FinanceService` edge cases without disk I/O.
+- Implement a `JdbcTransactionRepository` (PostgreSQL/MySQL) using the existing `TransactionRepository` interface to support multi-user database persistence without changing `FinanceService`.
+- Support date-range filtering, sorting by amount or date, and monthly category budget alerts.
