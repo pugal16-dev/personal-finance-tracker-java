@@ -3,3 +3,5 @@
 transactions.csv
 
 lib/
+
+.vscode/
