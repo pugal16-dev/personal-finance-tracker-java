@@ -18,16 +18,22 @@ import java.math.BigDecimal;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 
+import java.nio.file.Path;
+
 public class CsvStorage implements TransactionRepository {
     private final File file;
-    int nextId = 1;
 
     public CsvStorage(String filePath) {
         this.file = new File(filePath);
     }
 
+    public CsvStorage(Path filPath) {
+        this(filPath.toString());
+    }
+
     @Override
     public int loadAll(Map<Integer, Transaction> transactions) {
+        int nextId = 1;
 
         int skipedCount = 0;
         if (!file.exists()) {
@@ -52,7 +58,7 @@ public class CsvStorage implements TransactionRepository {
                     int id = Integer.parseInt(parts[0].trim());
                     if (transactions.containsKey(id)) {
                         skipedCount++;
-                        System.out.println("Duplicate id wraping,");
+                        System.out.println("Skipping duplicate ID: " + id);
                         continue;
                     }
                     LocalDate date = LocalDate.parse(parts[1].trim());

@@ -9,7 +9,7 @@ A command-line application for tracking personal income and expenses with automa
 - **Expense Breakdown & Filtering:** Aggregates spending per category (excluding income) and filters transactions by year and month.
 - **Automatic CSV Persistence:** Loads saved transactions on startup, maintains auto-incrementing IDs, saves changes on every mutation, and safely handles empty descriptions or corrupt rows.
 - **Crash-Proof CLI Input Handling:** Gracefully recovers from non-numeric entries, invalid dates, malformed amounts, unknown IDs, out-of-range months, and invalid menu selections without terminating the session.
-- **Automated Unit Testing:** Verifies domain validation rules, core service logic, calculations, state mutations, startup ID continuity, and exception boundaries in milliseconds using JUnit 5 and an in-memory repository stub.
+- **Automated Unit Testing:** Covers domain validation rules, core service logic, calculations, state mutations, startup ID continuity, exception boundaries, and isolated `@TempDir` CSV persistence/corrupt-row recovery using JUnit 5.
 
 ## Architecture
 
@@ -23,6 +23,7 @@ Runtime Flow:    User ──► ConsoleUI ──► FinanceService ──► Tra
 
 Test Flow:       FinanceServiceTest ──► FinanceService ──► TransactionRepository ◄── InMemoryTransactionRepository
                  TransactionTest    ──► Transaction (model validation & CSV serialization)
+                 CsvStorageTest     ──► CsvStorage (@TempDir file I/O, overwrite & corrupt-row recovery)
 ```
 
 ### Project Structure
@@ -47,10 +48,11 @@ Test Flow:       FinanceServiceTest ──► FinanceService ──► Transacti
     └── com/financetracker/
         ├── model/
         │   └── TransactionTest.java
-        ├── storage/
-        │   └── InMemoryTransactionRepository.java
-        └── service/
-            └── FinanceServiceTest.java
+        ├── service/
+        │   └── FinanceServiceTest.java
+        └── storage/
+            ├── CsvStorageTest.java
+            └── InMemoryTransactionRepository.java
 ```
 
 ### File Breakdown
@@ -61,18 +63,19 @@ Test Flow:       FinanceServiceTest ──► FinanceService ──► Transacti
 | `ConsoleUI.java` | Interactive CLI layer. Renders the menu, validates and retries terminal inputs, formats outputs, and routes actions to `FinanceService`. Has zero access to file I/O or internal collections. |
 | `FinanceService.java` | Business logic and in-memory ledger (`LinkedHashMap`). Handles CRUD operations, exact `BigDecimal` totals, category rollups, and monthly filtering, calling `TransactionRepository` only on load and state mutations with zero knowledge of CSV files. |
 | `TransactionRepository.java` | Storage interface defining the persistence contract (`loadAll` and `saveAll`), decoupling business logic from how data is stored. |
-| `CsvStorage.java` | Concrete `TransactionRepository` implementation for file persistence. Reads from and writes to `transactions.csv`, reconstructs `Transaction` objects, tracks the next available ID on load, and isolates file I/O from business rules. |
+| `CsvStorage.java` | Concrete `TransactionRepository` implementation for file persistence. Reads from and writes to `transactions.csv` (or an injected `Path`), reconstructs `Transaction` objects, tracks the next available ID on load, and isolates file I/O from business rules. |
 | `Transaction.java` | Core domain entity encapsulating validated transaction fields (`id`, `LocalDate`, `TransactionType`, `category`, `BigDecimal` amount, `description`), CSV serialization, and custom `toString()` formatting. |
 | `TransactionType.java` | Enum defining valid transaction types (`INCOME`, `EXPENSE`) for type-safe comparisons. |
 | `InvalidTransactionException.java` | Custom checked exception signaling domain validation errors (negative amounts, commas in text fields, blank categories) and missing-ID lookups. |
 | `InMemoryTransactionRepository.java` | Lightweight RAM-backed `TransactionRepository` stub for testing. Tracks persistence call counts (`saveCount`) and supports pre-seeding records without touching disk. |
 | `FinanceServiceTest.java` | JUnit 5 test suite covering totals, case-insensitive category aggregation, update/delete persistence, monthly filtering, startup ID continuity, and invalid-ID/month exceptions. |
 | `TransactionTest.java` | JUnit 5 unit tests verifying `Transaction` constructor validation rules, normalization, `setDescription` constraints, and CSV serialization. |
+| `CsvStorageTest.java` | JUnit 5 persistence tests using `@TempDir` to verify missing-file startup, save/load round-trips, file overwrites, and malformed/duplicate-row recovery without touching production CSV files. |
 
 ## Key Engineering Decisions
 
 - **Dependency Inversion & Constructor Injection:** `FinanceService` depends on the `TransactionRepository` interface rather than `CsvStorage` directly. `Main` injects `CsvStorage` in production while unit tests inject `InMemoryTransactionRepository`, allowing storage backends to be swapped without modifying business logic.
-- **Isolated Service-Layer Unit Testing:** Follows the Arrange–Act–Assert pattern with `@BeforeEach` fixture resets so every test case runs independently in memory with zero disk side effects.
+- **Layered & Isolated Unit Testing:** Follows the Arrange–Act–Assert pattern across all non-UI layers—using `@BeforeEach` in-memory stubs for `FinanceService` and disposable `@TempDir` directories for `CsvStorage` so tests leave zero side effects on disk.
 - **Exact Monetary Arithmetic:** Uses `BigDecimal` (constructed from `String` inputs, scaled to 2 decimal places with `RoundingMode.HALF_UP`) instead of `double` to prevent binary floating-point drift.
 - **Encapsulation & Defensive Copying:** Keeps the in-memory `LinkedHashMap` private inside `FinanceService` and exposes records as fresh `List<Transaction>` copies, preserving insertion order while preventing external code from desyncing memory and disk.
 - **CSV Data Integrity:** Rejects commas inside category and description fields at the validation layer, preserves blank optional descriptions during parsing, and only writes to disk after validation succeeds.
@@ -178,5 +181,4 @@ Net balance: Rs. 24499.50
 ## Future Enhancements
 
 - Implement a `JdbcTransactionRepository` (PostgreSQL/MySQL) using the existing `TransactionRepository` interface to support multi-user database persistence without changing `FinanceService`.
-- Add unit tests for `CsvStorage` malformed-row recovery using JUnit 5 `@TempDir`.
 - Support date-range filtering, sorting by amount or date, and monthly category budget alerts.
