@@ -5,3 +5,5 @@ transactions.csv
 lib/
 
 .vscode/
+
+target/

@@ -1,6 +1,8 @@
 # Personal Finance Tracker (Core Java CLI)
 
-A command-line application for tracking personal income and expenses with automatic CSV persistence, keeping your transaction history saved to disk across restarts. Built in pure Core Java with zero external application frameworks, emphasizing layered architecture, Dependency Inversion, exact `BigDecimal` math, crash-proof input validation, and automated JUnit 5 unit testing.
+![Java CI](https://github.com/pugal16-dev/personal-finance-tracker-java/actions/workflows/ci.yml/badge.svg)
+
+A command-line application for tracking personal income and expenses with automatic CSV persistence, keeping your transaction history saved to disk across restarts. Built in pure Core Java with zero external application frameworks, emphasizing layered architecture, Dependency Inversion, exact `BigDecimal` math, crash-proof input validation, Maven build automation, and JUnit 5 testing verified by GitHub Actions CI.
 
 ## Features
 
@@ -9,7 +11,7 @@ A command-line application for tracking personal income and expenses with automa
 - **Expense Breakdown & Filtering:** Aggregates spending per category (excluding income) and filters transactions by year and month.
 - **Automatic CSV Persistence:** Loads saved transactions on startup, maintains auto-incrementing IDs, saves changes on every mutation, and safely handles empty descriptions or corrupt rows.
 - **Crash-Proof CLI Input Handling:** Gracefully recovers from non-numeric entries, invalid dates, malformed amounts, unknown IDs, out-of-range months, and invalid menu selections without terminating the session.
-- **Automated Unit Testing:** Covers domain validation rules, core service logic, calculations, state mutations, startup ID continuity, exception boundaries, and isolated `@TempDir` CSV persistence/corrupt-row recovery using JUnit 5.
+- **Automated Testing & CI:** Covers domain validation rules, core service logic, calculations, state mutations, startup ID continuity, exception boundaries, and isolated `@TempDir` CSV persistence/corrupt-row recovery using JUnit 5, executed automatically on every push via GitHub Actions.
 
 ## Architecture
 
@@ -29,36 +31,45 @@ Test Flow:       FinanceServiceTest ──► FinanceService ──► Transacti
 ### Project Structure
 
 ```text
-├── src/
-│   └── com/financetracker/
-│       ├── Main.java
-│       ├── exception/
-│       │   └── InvalidTransactionException.java
-│       ├── model/
-│       │   ├── Transaction.java
-│       │   └── TransactionType.java
-│       ├── storage/
-│       │   ├── CsvStorage.java
-│       │   └── TransactionRepository.java
-│       ├── service/
-│       │   └── FinanceService.java
-│       └── ui/
-│           └── ConsoleUI.java
-└── test/
-    └── com/financetracker/
-        ├── model/
-        │   └── TransactionTest.java
-        ├── service/
-        │   └── FinanceServiceTest.java
-        └── storage/
-            ├── CsvStorageTest.java
-            └── InMemoryTransactionRepository.java
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+├── pom.xml
+└── src/
+    ├── main/
+    │   └── java/
+    │       └── com/financetracker/
+    │           ├── Main.java
+    │           ├── exception/
+    │           │   └── InvalidTransactionException.java
+    │           ├── model/
+    │           │   ├── Transaction.java
+    │           │   └── TransactionType.java
+    │           ├── service/
+    │           │   └── FinanceService.java
+    │           ├── storage/
+    │           │   ├── CsvStorage.java
+    │           │   └── TransactionRepository.java
+    │           └── ui/
+    │               └── ConsoleUI.java
+    └── test/
+        └── java/
+            └── com/financetracker/
+                ├── model/
+                │   └── TransactionTest.java
+                ├── service/
+                │   └── FinanceServiceTest.java
+                └── storage/
+                    ├── CsvStorageTest.java
+                    └── InMemoryTransactionRepository.java
 ```
 
 ### File Breakdown
 
 | File | Responsibility |
 | :--- | :--- |
+| `pom.xml` | Apache Maven build descriptor configuring Java 17 compilation, JUnit 5 (`junit-jupiter`) test dependencies, and the Maven Surefire test runner. |
+| `.github/workflows/ci.yml` | GitHub Actions workflow that checks out the repo, installs Temurin JDK 17 with Maven caching, and runs `mvn -B test` on every push and pull request to `main`. |
 | `Main.java` | Thin composition root. Opens `Scanner` inside `try-with-resources`, wires `CsvStorage` behind the `TransactionRepository` interface into `FinanceService`, injects `FinanceService` and `Scanner` into `ConsoleUI`, and starts the app loop. |
 | `ConsoleUI.java` | Interactive CLI layer. Renders the menu, validates and retries terminal inputs, formats outputs, and routes actions to `FinanceService`. Has zero access to file I/O or internal collections. |
 | `FinanceService.java` | Business logic and in-memory ledger (`LinkedHashMap`). Handles CRUD operations, exact `BigDecimal` totals, category rollups, and monthly filtering, calling `TransactionRepository` only on load and state mutations with zero knowledge of CSV files. |
@@ -76,6 +87,7 @@ Test Flow:       FinanceServiceTest ──► FinanceService ──► Transacti
 
 - **Dependency Inversion & Constructor Injection:** `FinanceService` depends on the `TransactionRepository` interface rather than `CsvStorage` directly. `Main` injects `CsvStorage` in production while unit tests inject `InMemoryTransactionRepository`, allowing storage backends to be swapped without modifying business logic.
 - **Layered & Isolated Unit Testing:** Follows the Arrange–Act–Assert pattern across all non-UI layers—using `@BeforeEach` in-memory stubs for `FinanceService` and disposable `@TempDir` directories for `CsvStorage` so tests leave zero side effects on disk.
+- **Maven Build & Continuous Integration:** Uses Maven's standard `src/main/java` and `src/test/java` directory layout for automated dependency resolution and reproducible builds, paired with GitHub Actions CI to verify all tests against JDK 17 on every commit.
 - **Exact Monetary Arithmetic:** Uses `BigDecimal` (constructed from `String` inputs, scaled to 2 decimal places with `RoundingMode.HALF_UP`) instead of `double` to prevent binary floating-point drift.
 - **Encapsulation & Defensive Copying:** Keeps the in-memory `LinkedHashMap` private inside `FinanceService` and exposes records as fresh `List<Transaction>` copies, preserving insertion order while preventing external code from desyncing memory and disk.
 - **CSV Data Integrity:** Rejects commas inside category and description fields at the validation layer, preserves blank optional descriptions during parsing, and only writes to disk after validation succeeds.
@@ -83,73 +95,29 @@ Test Flow:       FinanceServiceTest ──► FinanceService ──► Transacti
 
 ## Prerequisites & How to Run
 
-- **Prerequisites:** Java Development Kit (JDK) 17 or higher.
+- **Prerequisites:** Java Development Kit (JDK) 17 or higher and Apache Maven 3.9 or higher.
 
-### Compile & Run the Application (Windows PowerShell)
-
-```powershell
-javac -d out src\com\financetracker\exception\*.java src\com\financetracker\model\*.java src\com\financetracker\storage\*.java src\com\financetracker\service\*.java src\com\financetracker\ui\*.java src\com\financetracker\Main.java
-java -cp out com.financetracker.Main
-```
-
-### Compile & Run the Application (macOS / Linux)
+### Run the Unit Tests
 
 ```bash
-javac -d out src/com/financetracker/exception/*.java src/com/financetracker/model/*.java src/com/financetracker/storage/*.java src/com/financetracker/service/*.java src/com/financetracker/ui/*.java src/com/financetracker/Main.java
-java -cp out com.financetracker.Main
+mvn test
+```
+
+### Compile & Run the Application
+
+**Windows PowerShell:**
+```powershell
+mvn compile
+java -cp target\classes com.financetracker.Main
+```
+
+**macOS / Linux:**
+```bash
+mvn compile
+java -cp target/classes com.financetracker.Main
 ```
 
 > `transactions.csv` is created automatically in the project root directory on the first save.
-
-### Running Unit Tests (JUnit 5)
-
-1. **Download the JUnit Platform Console Standalone JAR into `lib/`:**
-
-   **Windows PowerShell:**
-   ```powershell
-   New-Item -ItemType Directory -Force -Path lib | Out-Null
-   Invoke-WebRequest -Uri "[https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/1.11.4/junit-platform-console-standalone-1.11.4.jar](https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/1.11.4/junit-platform-console-standalone-1.11.4.jar)" -OutFile "lib\junit-platform-console-standalone-1.11.4.jar"
-   ```
-
-   **macOS / Linux:**
-   ```bash
-   mkdir -p lib
-   curl -L -o lib/junit-platform-console-standalone-1.11.4.jar [https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/1.11.4/junit-platform-console-standalone-1.11.4.jar](https://repo1.maven.org/maven2/org/junit/platform/junit-platform-console-standalone/1.11.4/junit-platform-console-standalone-1.11.4.jar)
-   ```
-
-2. **Compile `src/` + `test/` and execute the test suite:**
-
-   **Windows PowerShell:**
-   ```powershell
-   javac -cp "lib\junit-platform-console-standalone-1.11.4.jar" -d out `
-     src\com\financetracker\exception\*.java `
-     src\com\financetracker\model\*.java `
-     src\com\financetracker\storage\*.java `
-     src\com\financetracker\service\*.java `
-     src\com\financetracker\ui\*.java `
-     src\com\financetracker\Main.java `
-     test\com\financetracker\model\*.java `
-     test\com\financetracker\storage\*.java `
-     test\com\financetracker\service\*.java
-
-   java -jar "lib\junit-platform-console-standalone-1.11.4.jar" execute --class-path out --scan-class-path
-   ```
-
-   **macOS / Linux:**
-   ```bash
-   javac -cp "lib/junit-platform-console-standalone-1.11.4.jar" -d out \
-     src/com/financetracker/exception/*.java \
-     src/com/financetracker/model/*.java \
-     src/com/financetracker/storage/*.java \
-     src/com/financetracker/service/*.java \
-     src/com/financetracker/ui/*.java \
-     src/com/financetracker/Main.java \
-     test/com/financetracker/model/*.java \
-     test/com/financetracker/storage/*.java \
-     test/com/financetracker/service/*.java
-
-   java -jar "lib/junit-platform-console-standalone-1.11.4.jar" execute --class-path out --scan-class-path
-   ```
 
 ## Sample Terminal Session
 
